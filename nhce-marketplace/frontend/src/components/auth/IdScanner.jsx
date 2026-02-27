@@ -1,47 +1,122 @@
-// src/components/auth/IdScanner.jsx
-import { useState } from 'react';
-import axiosInstance from '../../api/axiosInstance';
+// frontend/src/components/auth/IdScanner.jsx
+// Phase 2 — NHCE ID card file picker with preview and status display
 
-const IdScanner = ({ userId, onVerified }) => {
-    const [file, setFile] = useState(null);
+import { useState, useRef } from 'react';
+
+/**
+ * Props:
+ *  - onFileSelect(file: File) — called when user picks a valid image
+ *  - scanStatus: 'idle' | 'scanning' | 'success' | 'error'
+ *  - errorMsg: string | null
+ */
+const IdScanner = ({ onFileSelect, scanStatus = 'idle', errorMsg = null }) => {
     const [preview, setPreview] = useState(null);
-    const [status, setStatus] = useState('');
-    const [loading, setLoading] = useState(false);
+    const [dragOver, setDragOver] = useState(false);
+    const inputRef = useRef(null);
 
-    const handleFileChange = (e) => {
-        const f = e.target.files[0];
-        setFile(f);
-        setPreview(URL.createObjectURL(f));
-    };
-
-    const handleSubmit = async () => {
+    const handleFile = (file) => {
         if (!file) return;
-        setLoading(true);
-        setStatus('');
-        try {
-            const form = new FormData();
-            form.append('idImage', file);
-            form.append('userId', userId);
-            await axiosInstance.post('/auth/verify-id', form, {
-                headers: { 'Content-Type': 'multipart/form-data' },
-            });
-            setStatus('✅ ID verified! You are now a trusted NHCE member.');
-            onVerified?.();
-        } catch (err) {
-            setStatus(err.response?.data?.error || '❌ Verification failed. Make sure it\'s your NHCE ID.');
-        } finally {
-            setLoading(false);
+        if (!file.type.startsWith('image/')) {
+            alert('Please upload an image file (JPG, PNG, etc.)');
+            return;
         }
+        setPreview(URL.createObjectURL(file));
+        onFileSelect(file);
     };
+
+    const handleChange = (e) => handleFile(e.target.files[0]);
+
+    const handleDrop = (e) => {
+        e.preventDefault();
+        setDragOver(false);
+        handleFile(e.dataTransfer.files[0]);
+    };
+
+    // ── Status messages ──────────────────────────────────────────────────────
+    const statusConfig = {
+        idle: null,
+        scanning: {
+            icon: '🔍',
+            text: 'Scanning NHCE ID Card... Please wait.',
+            sub: 'Our system is reading your college ID. This may take 10–20 seconds.',
+            className: 'scanning',
+        },
+        success: {
+            icon: '✅',
+            text: 'NHCE ID Verified!',
+            sub: 'Welcome to the NHCE Marketplace.',
+            className: 'success',
+        },
+        error: {
+            icon: '❌',
+            text: 'Verification Failed',
+            sub: errorMsg || 'This ID was not recognized as an NHCE ID card.',
+            className: 'error',
+        },
+    };
+
+    const status = statusConfig[scanStatus];
 
     return (
         <div className="id-scanner">
-            <input type="file" accept="image/*" onChange={handleFileChange} />
-            {preview && <img src={preview} alt="ID Preview" className="id-preview" />}
-            <button onClick={handleSubmit} disabled={!file || loading}>
-                {loading ? 'Verifying...' : 'Verify ID'}
-            </button>
-            {status && <p className="verify-status">{status}</p>}
+            {/* Drop Zone */}
+            <div
+                className={`drop-zone ${dragOver ? 'drag-over' : ''} ${preview ? 'has-preview' : ''}`}
+                onClick={() => scanStatus !== 'scanning' && inputRef.current?.click()}
+                onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={handleDrop}
+            >
+                {preview ? (
+                    <img src={preview} alt="ID Card Preview" className="id-preview-img" />
+                ) : (
+                    <div className="drop-placeholder">
+                        <span className="drop-icon">🪪</span>
+                        <p className="drop-label">Click or drag your NHCE ID card here</p>
+                        <p className="drop-sub">JPG, PNG — max 5MB</p>
+                    </div>
+                )}
+            </div>
+
+            <input
+                ref={inputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleChange}
+                style={{ display: 'none' }}
+                disabled={scanStatus === 'scanning'}
+            />
+
+            {/* Status Banner */}
+            {status && (
+                <div className={`scan-status ${status.className}`}>
+                    <span className="scan-icon">
+                        {scanStatus === 'scanning' ? (
+                            <span className="spinner" />
+                        ) : (
+                            status.icon
+                        )}
+                    </span>
+                    <div>
+                        <p className="scan-text">{status.text}</p>
+                        <p className="scan-sub">{status.sub}</p>
+                    </div>
+                </div>
+            )}
+
+            {/* Change button after preview is set */}
+            {preview && scanStatus !== 'scanning' && (
+                <button
+                    type="button"
+                    className="change-id-btn"
+                    onClick={() => {
+                        setPreview(null);
+                        inputRef.current?.click();
+                    }}
+                >
+                    Choose Different ID
+                </button>
+            )}
         </div>
     );
 };

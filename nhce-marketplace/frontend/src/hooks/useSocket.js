@@ -1,40 +1,48 @@
-// src/hooks/useSocket.js
-import { useEffect, useRef } from 'react';
-import { io } from 'socket.io-client';
+// frontend/src/hooks/useSocket.js
+// Phase 4 (fix) — Named export hook: consumes SocketContext + tracks connection status
+
+import { useState, useEffect, useContext } from 'react';
+import { SocketContext } from '../context/SocketContext';
 
 /**
- * Creates and manages a Socket.io connection to a specific namespace.
- * Handles auto-reconnect and cleanup.
- *
- * @param {string} namespace  e.g. '/auction' or '/chat'
- * @returns {Object} socket instance ref (.current)
+ * Returns:
+ *   auctionSocket       — Socket.io socket for /auction namespace
+ *   chatSocket          — Socket.io socket for /chat namespace
+ *   isAuctionConnected  — live boolean
+ *   isChatConnected     — live boolean
  */
-const useSocket = (namespace) => {
-    const socketRef = useRef(null);
+export const useSocket = () => {
+    const ctx = useContext(SocketContext);
+    if (!ctx) throw new Error('useSocket must be used within <SocketProvider>');
+
+    const { auctionSocket, chatSocket } = ctx;
+    const [isAuctionConnected, setIsAuctionConnected] = useState(false);
+    const [isChatConnected, setIsChatConnected] = useState(false);
 
     useEffect(() => {
-        const BASE = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
+        if (!auctionSocket) { setIsAuctionConnected(false); return; }
+        const on = () => setIsAuctionConnected(true);
+        const off = () => setIsAuctionConnected(false);
+        auctionSocket.on('connect', on);
+        auctionSocket.on('disconnect', off);
+        setIsAuctionConnected(auctionSocket.connected);
+        return () => { auctionSocket.off('connect', on); auctionSocket.off('disconnect', off); };
+    }, [auctionSocket]);
 
-        socketRef.current = io(`${BASE}${namespace}`, {
-            reconnection: true,
-            reconnectionAttempts: 5,
-            reconnectionDelay: 1000,
-        });
+    useEffect(() => {
+        if (!chatSocket) { setIsChatConnected(false); return; }
+        const on = () => setIsChatConnected(true);
+        const off = () => setIsChatConnected(false);
+        chatSocket.on('connect', on);
+        chatSocket.on('disconnect', off);
+        setIsChatConnected(chatSocket.connected);
+        return () => { chatSocket.off('connect', on); chatSocket.off('disconnect', off); };
+    }, [chatSocket]);
 
-        socketRef.current.on('connect', () => {
-            console.log(`[Socket] Connected to ${namespace}`);
-        });
-
-        socketRef.current.on('connect_error', (err) => {
-            console.error(`[Socket] Connection error (${namespace}):`, err.message);
-        });
-
-        return () => {
-            socketRef.current?.disconnect();
-        };
-    }, [namespace]);
-
-    return socketRef;
+    return { auctionSocket, chatSocket, isAuctionConnected, isChatConnected };
 };
 
+// Default export alias so both import styles work:
+// import useSocket from '...'  ✓
+// import { useSocket } from '...'  ✓
 export default useSocket;

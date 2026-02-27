@@ -11,6 +11,7 @@ import Register from './pages/Register';
 import DepartmentFeed from './pages/DepartmentFeed';
 import ProductDetail from './pages/ProductDetail';
 import LiveAuctions from './pages/LiveAuctions';
+import AuctionDetail from './pages/AuctionDetail';
 
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
@@ -30,7 +31,7 @@ const AppRoutes = () => (
         <Route path="/feed/:dept" element={<DepartmentFeed />} />
         <Route path="/products/:id" element={<ProductDetail />} />
         <Route path="/auctions" element={<LiveAuctions />} />
-        <Route path="/auctions/:id" element={<ProtectedRoute><LiveAuctions /></ProtectedRoute>} />
+        <Route path="/auctions/:id" element={<ProtectedRoute><AuctionDetail /></ProtectedRoute>} />
       </Routes>
     </main>
   </>

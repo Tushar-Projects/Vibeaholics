@@ -1,56 +1,88 @@
-// src/pages/Login.jsx
+// frontend/src/pages/Login.jsx
+// Phase 3 (fix) — Rebranded to Parrot
+
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import axiosInstance from '../api/axiosInstance';
 
 const Login = () => {
     const { login } = useAuth();
     const navigate = useNavigate();
+
     const [form, setForm] = useState({ email: '', password: '' });
-    const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
+
+    const set = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
         setLoading(true);
         try {
-            const { data } = await axiosInstance.post('/auth/login', form);
-            login(data.user, data.token);
-            navigate('/');
+            await login(form);
+            navigate('/feed/CSE');
         } catch (err) {
-            setError(err.response?.data?.error || 'Login failed');
+            setError(err.response?.data?.error || 'Login failed. Please try again.');
         } finally {
             setLoading(false);
         }
     };
 
     return (
-        <div className="auth-container">
-            <h1>NHCE Marketplace</h1>
-            <h2>Login</h2>
-            {error && <p className="error">{error}</p>}
-            <form onSubmit={handleSubmit}>
-                <input
-                    type="email"
-                    placeholder="College Email"
-                    value={form.email}
-                    onChange={(e) => setForm({ ...form, email: e.target.value })}
-                    required
-                />
-                <input
-                    type="password"
-                    placeholder="Password"
-                    value={form.password}
-                    onChange={(e) => setForm({ ...form, password: e.target.value })}
-                    required
-                />
-                <button type="submit" disabled={loading}>
-                    {loading ? 'Logging in...' : 'Login'}
-                </button>
-            </form>
-            <p>New here? <Link to="/register">Register with your NHCE ID</Link></p>
+        <div className="auth-page">
+            <div className="auth-card">
+                <div className="auth-header">
+                    <span className="auth-logo">🦜</span>
+                    <h1>Parrot</h1>
+                    <p>Campus-exclusive buy &amp; sell for NHCE</p>
+                </div>
+
+                <h2>Welcome back</h2>
+
+                {error && (
+                    <div className="alert alert-error" role="alert">⚠️ {error}</div>
+                )}
+
+                <form onSubmit={handleSubmit} noValidate>
+                    <div className="form-group">
+                        <label htmlFor="login-email">College Email</label>
+                        <input
+                            id="login-email"
+                            type="email"
+                            placeholder="you@nhce.edu"
+                            value={form.email}
+                            onChange={set('email')}
+                            disabled={loading}
+                            required
+                            autoComplete="email"
+                        />
+                    </div>
+
+                    <div className="form-group">
+                        <label htmlFor="login-password">Password</label>
+                        <input
+                            id="login-password"
+                            type="password"
+                            placeholder="Your password"
+                            value={form.password}
+                            onChange={set('password')}
+                            disabled={loading}
+                            required
+                            autoComplete="current-password"
+                        />
+                    </div>
+
+                    <button type="submit" className="btn-primary btn-full" disabled={loading}>
+                        {loading ? <><span className="btn-spinner" /> Logging in...</> : 'Login'}
+                    </button>
+                </form>
+
+                <p className="auth-footer">
+                    New to Parrot?{' '}
+                    <Link to="/register">Create an account with your NHCE ID</Link>
+                </p>
+            </div>
         </div>
     );
 };

@@ -1,4 +1,6 @@
-// src/services/cloudinaryService.js
+// backend/src/services/cloudinaryService.js
+// Phase 3 — Cloudinary image upload service
+
 const cloudinary = require('cloudinary').v2;
 
 cloudinary.config({
@@ -8,21 +10,29 @@ cloudinary.config({
 });
 
 /**
- * Upload a memory buffer to Cloudinary.
- * @param {Buffer} buffer
- * @param {string} folder  e.g. 'nhce-products' or 'nhce-ids'
- * @returns {Promise<string>} secure URL
+ * Upload a multer memory-buffer to Cloudinary.
+ * @param {Buffer} fileBuffer   - Buffer from multer memoryStorage
+ * @param {string} folder       - Cloudinary folder (default: 'nhce-products')
+ * @returns {Promise<string>}   - secure_url of the uploaded image
  */
-const uploadBuffer = (buffer, folder = 'nhce') => {
+const uploadImage = (fileBuffer, folder = 'nhce-products') => {
     return new Promise((resolve, reject) => {
-        cloudinary.uploader.upload_stream(
-            { folder, resource_type: 'image' },
+        const stream = cloudinary.uploader.upload_stream(
+            {
+                folder,
+                resource_type: 'image',
+                transformation: [
+                    { width: 900, height: 700, crop: 'limit', quality: 'auto:good' },
+                    { fetch_format: 'auto' }, // serve WebP to modern browsers
+                ],
+            },
             (err, result) => {
-                if (err) reject(err);
-                else resolve(result.secure_url);
+                if (err) return reject(new Error(`Cloudinary upload failed: ${err.message}`));
+                resolve(result.secure_url);
             }
-        ).end(buffer);
+        );
+        stream.end(fileBuffer);
     });
 };
 
-module.exports = { uploadBuffer };
+module.exports = { uploadImage };

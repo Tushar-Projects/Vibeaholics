@@ -1,12 +1,17 @@
-// src/routes/authRoutes.js
-const router = require('express').Router();
-const { register, login, verifyId } = require('../controllers/authController');
-const { upload } = require('../middleware/upload');
-const { rateLimiter } = require('../middleware/rateLimiter');
+// backend/src/routes/authRoutes.js
+// Phase 2 — Auth routes: register (with ID card upload) + login
 
-router.post('/register', register);
+const router = require('express').Router();
+const { register, login } = require('../controllers/authController');
+const { upload } = require('../middleware/upload');
+
+// POST /api/auth/register
+// Accepts multipart/form-data with fields: name, email, password, dept, phone(optional)
+// + file field 'idCard' (image of NHCE ID)
+router.post('/register', upload.single('idCard'), register);
+
+// POST /api/auth/login
+// Accepts JSON: { email, password }
 router.post('/login', login);
-// Accepts a multipart/form-data image for OCR verification
-router.post('/verify-id', upload.single('idImage'), verifyId);
 
 module.exports = router;

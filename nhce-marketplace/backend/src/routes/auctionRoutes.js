@@ -1,18 +1,13 @@
-// src/routes/auctionRoutes.js
-const router = require('express').Router();
-const {
-    createAuction,
-    getAuction,
-    getAllAuctions,
-    placeBid,
-    getBidHistory,
-} = require('../controllers/auctionController');
-const { authenticate } = require('../middleware/auth');
+// backend/src/routes/auctionRoutes.js
+// Phase 4 — Auction REST routes
 
-router.get('/', getAllAuctions);                          // Public: active auction list
-router.get('/:id', getAuction);                          // Public: single auction
-router.get('/:id/bids', getBidHistory);                  // Public: bid history
-router.post('/', authenticate, createAuction);           // Auth: create auction
-router.post('/:id/bid', authenticate, placeBid);         // Auth: place a REST bid
+const router = require('express').Router();
+const { getActiveAuctions, getAuctionById } = require('../controllers/auctionController');
+
+// GET /api/auctions
+router.get('/', getActiveAuctions);
+
+// GET /api/auctions/:id
+router.get('/:id', getAuctionById);
 
 module.exports = router;

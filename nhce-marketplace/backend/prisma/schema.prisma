@@ -1,4 +1,5 @@
 // prisma/schema.prisma
+// Phase 1 — Final schema with all models
 
 generator client {
   provider = "prisma-client-js"
@@ -9,110 +10,155 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// USER
+// ─────────────────────────────────────────────────────────────────────────────
 model User {
-  id          String    @id @default(uuid())
+  id          String   @id @default(uuid())
   name        String
-  email       String    @unique
-  password    String
-  dept        String
-  isVerified  Boolean   @default(false)
-  idImageUrl  String?
-  createdAt   DateTime  @default(now())
+  email       String   @unique
+  password    String   // bcrypt hashed
+  dept        String   // e.g. "CSE", "ECE"
+  phone       String?  // E.164 format for Twilio SMS
+  isVerified  Boolean  @default(false)
+  idImageUrl  String?  // Cloudinary URL of uploaded NHCE ID card
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
+  // Relations
   products    Product[]
   bids        Bid[]
   reviews     Review[]
   messages    Message[]
   groupBuys   GroupBuyMember[]
+
+  @@index([email])
+  @@index([dept])
 }
 
-model Department {
-  id       String    @id @default(uuid())
-  name     String    @unique
-  products Product[]
-}
-
+// ─────────────────────────────────────────────────────────────────────────────
+// PRODUCT
+// ─────────────────────────────────────────────────────────────────────────────
 model Product {
-  id          String    @id @default(uuid())
+  id          String   @id @default(uuid())
   title       String
   description String
   price       Float
-  images      String[]
-  dept        String
-  viewCount   Int       @default(0)
-  trendScore  Float     @default(0)
+  images      String[] // Array of Cloudinary URLs
+  dept        String   // Department silo tag
+  condition   String   @default("Good") // "New" | "Good" | "Fair"
+  isSold      Boolean  @default(false)
+  viewCount   Int      @default(0)
+  trendScore  Float    @default(0.0)
   sellerId    String
-  seller      User      @relation(fields: [sellerId], references: [id])
-  createdAt   DateTime  @default(now())
+  seller      User     @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
+  // Relations
   auction     Auction?
   reviews     Review[]
   messages    Message[]
   groupBuy    GroupBuy?
+
+  @@index([dept])
+  @@index([trendScore(sort: Desc)])
+  @@index([sellerId])
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// AUCTION
+// ─────────────────────────────────────────────────────────────────────────────
 model Auction {
-  id          String   @id @default(uuid())
-  productId   String   @unique
-  product     Product  @relation(fields: [productId], references: [id])
-  startPrice  Float
-  currentBid  Float    @default(0)
-  winnerId    String?
-  endsAt      DateTime
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
+  id         String   @id @default(uuid())
+  productId  String   @unique
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  startPrice Float
+  currentBid Float    @default(0)
+  winnerId   String?  // userId of highest bidder when closed
+  endsAt     DateTime
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
 
-  bids        Bid[]
+  bids       Bid[]
+
+  @@index([isActive])
+  @@index([endsAt])
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// BID
+// ─────────────────────────────────────────────────────────────────────────────
 model Bid {
   id        String   @id @default(uuid())
   auctionId String
-  auction   Auction  @relation(fields: [auctionId], references: [id])
+  auction   Auction  @relation(fields: [auctionId], references: [id], onDelete: Cascade)
   userId    String
-  user      User     @relation(fields: [userId], references: [id])
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   amount    Float
   createdAt DateTime @default(now())
+
+  @@index([auctionId])
+  @@index([userId])
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// GROUP BUY
+// ─────────────────────────────────────────────────────────────────────────────
 model GroupBuy {
-  id          String           @id @default(uuid())
-  productId   String           @unique
-  product     Product          @relation(fields: [productId], references: [id])
-  threshold   Int
-  discount    Float
-  isUnlocked  Boolean          @default(false)
-  createdAt   DateTime         @default(now())
+  id         String           @id @default(uuid())
+  productId  String           @unique
+  product    Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  threshold  Int              // Min members to unlock
+  discount   Float            // Discount % once unlocked (e.g. 15.0 = 15%)
+  isUnlocked Boolean          @default(false)
+  createdAt  DateTime         @default(now())
 
-  members     GroupBuyMember[]
+  members    GroupBuyMember[]
+
+  @@index([isUnlocked])
 }
 
 model GroupBuyMember {
   id         String   @id @default(uuid())
   groupBuyId String
-  groupBuy   GroupBuy @relation(fields: [groupBuyId], references: [id])
+  groupBuy   GroupBuy @relation(fields: [groupBuyId], references: [id], onDelete: Cascade)
   userId     String
-  user       User     @relation(fields: [userId], references: [id])
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   joinedAt   DateTime @default(now())
+
+  @@unique([groupBuyId, userId]) // Prevent duplicate joins at DB level
+  @@index([groupBuyId])
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// REVIEW (Verified users only)
+// ─────────────────────────────────────────────────────────────────────────────
 model Review {
   id        String   @id @default(uuid())
   productId String
-  product   Product  @relation(fields: [productId], references: [id])
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   userId    String
-  user      User     @relation(fields: [userId], references: [id])
-  rating    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating    Int      // 1-5
   comment   String
   createdAt DateTime @default(now())
+
+  @@unique([productId, userId]) // One review per user per product
+  @@index([productId])
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// MESSAGE (Product-room Chat)
+// ─────────────────────────────────────────────────────────────────────────────
 model Message {
   id        String   @id @default(uuid())
   productId String
-  product   Product  @relation(fields: [productId], references: [id])
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   userId    String
-  user      User     @relation(fields: [userId], references: [id])
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   text      String
   createdAt DateTime @default(now())
+
+  @@index([productId, createdAt])
 }

@@ -8,6 +8,7 @@
     "start": "node src/server.js",
     "db:migrate": "npx prisma migrate dev --name init",
     "db:seed": "node prisma/seed.js",
+    "db:generate": "npx prisma generate",
     "db:studio": "npx prisma studio",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
@@ -15,12 +16,15 @@
   "author": "",
   "license": "ISC",
   "type": "commonjs",
+  "prisma": {
+    "seed": "node prisma/seed.js"
+  },
   "devDependencies": {
     "nodemon": "^3.1.14",
-    "prisma": "^7.4.1"
+    "prisma": "^6.19.2"
   },
   "dependencies": {
-    "@prisma/client": "^7.4.1",
+    "@prisma/client": "^6.19.2",
     "axios": "^1.13.5",
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.9.0",

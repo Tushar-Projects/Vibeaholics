@@ -1,37 +1,59 @@
-// src/context/SocketContext.jsx
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+// frontend/src/context/SocketContext.jsx
+// Phase 4 (fix) — Standard React context pattern: raw context + provider only, no hook logic
+
+import { createContext, useContext, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
+import { useAuth } from './AuthContext';
 
-const SocketContext = createContext(null);
+// ── 1. Raw context export (consumed by useSocket hook) ─────────────────────────
+export const SocketContext = createContext(null);
 
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
+
+// ── 2. Provider ────────────────────────────────────────────────────────────────
 export const SocketProvider = ({ children }) => {
-    const auctionSocketRef = useRef(null);
-    const chatSocketRef = useRef(null);
-    const [connected, setConnected] = useState(false);
+    const { token } = useAuth();
+    const [auctionSocket, setAuctionSocket] = useState(null);
+    const [chatSocket, setChatSocket] = useState(null);
 
     useEffect(() => {
-        const BASE = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
+        if (!token) {
+            // User logged out — clean up sockets
+            setAuctionSocket((prev) => { prev?.disconnect(); return null; });
+            setChatSocket((prev) => { prev?.disconnect(); return null; });
+            return;
+        }
 
-        auctionSocketRef.current = io(`${BASE}/auction`, { autoConnect: false });
-        chatSocketRef.current = io(`${BASE}/chat`, { autoConnect: false });
+        const opts = {
+            auth: { token },
+            transports: ['websocket'],
+            reconnectionAttempts: 5,
+        };
 
-        auctionSocketRef.current.connect();
-        chatSocketRef.current.connect();
+        const auction = io(`${SOCKET_URL}/auction`, opts);
+        const chat = io(`${SOCKET_URL}/chat`, opts);
 
-        auctionSocketRef.current.on('connect', () => setConnected(true));
-        auctionSocketRef.current.on('disconnect', () => setConnected(false));
+        setAuctionSocket(auction);
+        setChatSocket(chat);
 
         return () => {
-            auctionSocketRef.current?.disconnect();
-            chatSocketRef.current?.disconnect();
+            auction.disconnect();
+            chat.disconnect();
         };
-    }, []);
+        // Re-run only when token changes (login / logout)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [token]);
 
     return (
-        <SocketContext.Provider value={{ auctionSocket: auctionSocketRef.current, chatSocket: chatSocketRef.current, connected }}>
+        <SocketContext.Provider value={{ auctionSocket, chatSocket }}>
             {children}
         </SocketContext.Provider>
     );
 };
 
-export const useSocketContext = () => useContext(SocketContext);
+// ── 3. Convenience hook (for files that import directly from the context file) ─
+export const useSocketContext = () => {
+    const ctx = useContext(SocketContext);
+    if (!ctx) throw new Error('useSocketContext must be used within <SocketProvider>');
+    return ctx;
+};
