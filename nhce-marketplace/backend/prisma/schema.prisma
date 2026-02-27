@@ -1,0 +1,118 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String    @id @default(uuid())
+  name        String
+  email       String    @unique
+  password    String
+  dept        String
+  isVerified  Boolean   @default(false)
+  idImageUrl  String?
+  createdAt   DateTime  @default(now())
+
+  products    Product[]
+  bids        Bid[]
+  reviews     Review[]
+  messages    Message[]
+  groupBuys   GroupBuyMember[]
+}
+
+model Department {
+  id       String    @id @default(uuid())
+  name     String    @unique
+  products Product[]
+}
+
+model Product {
+  id          String    @id @default(uuid())
+  title       String
+  description String
+  price       Float
+  images      String[]
+  dept        String
+  viewCount   Int       @default(0)
+  trendScore  Float     @default(0)
+  sellerId    String
+  seller      User      @relation(fields: [sellerId], references: [id])
+  createdAt   DateTime  @default(now())
+
+  auction     Auction?
+  reviews     Review[]
+  messages    Message[]
+  groupBuy    GroupBuy?
+}
+
+model Auction {
+  id          String   @id @default(uuid())
+  productId   String   @unique
+  product     Product  @relation(fields: [productId], references: [id])
+  startPrice  Float
+  currentBid  Float    @default(0)
+  winnerId    String?
+  endsAt      DateTime
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  bids        Bid[]
+}
+
+model Bid {
+  id        String   @id @default(uuid())
+  auctionId String
+  auction   Auction  @relation(fields: [auctionId], references: [id])
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  amount    Float
+  createdAt DateTime @default(now())
+}
+
+model GroupBuy {
+  id          String           @id @default(uuid())
+  productId   String           @unique
+  product     Product          @relation(fields: [productId], references: [id])
+  threshold   Int
+  discount    Float
+  isUnlocked  Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+
+  members     GroupBuyMember[]
+}
+
+model GroupBuyMember {
+  id         String   @id @default(uuid())
+  groupBuyId String
+  groupBuy   GroupBuy @relation(fields: [groupBuyId], references: [id])
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  joinedAt   DateTime @default(now())
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  rating    Int
+  comment   String
+  createdAt DateTime @default(now())
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  text      String
+  createdAt DateTime @default(now())
+}
