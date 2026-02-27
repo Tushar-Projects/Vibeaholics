@@ -1,45 +1,80 @@
-// src/services/notifyService.js
+// backend/src/services/notifyService.js
+// Phase 5 — High-level notification helpers (delegates to smsService + emailService)
+
 const { sendSms } = require('./smsService');
 const { sendEmail } = require('./emailService');
 const { PrismaClient } = require('@prisma/client');
 
 const prisma = new PrismaClient();
 
+// ─── Group Buy unlocked ───────────────────────────────────────────────────────
 /**
- * Notify all group buy members when threshold is met.
+ * Notify all group-buy members + the seller when threshold is reached.
  */
 const notifyGroupBuyUnlocked = async (groupBuy) => {
-    const members = await prisma.groupBuyMember.findMany({
-        where: { groupBuyId: groupBuy.id },
-        include: { user: { select: { email: true, name: true } } },
-    });
+    try {
+        const [members, product] = await Promise.all([
+            prisma.groupBuyMember.findMany({
+                where: { groupBuyId: groupBuy.id },
+                include: { user: { select: { email: true, name: true, phone: true } } },
+            }),
+            prisma.product.findUnique({
+                where: { id: groupBuy.productId },
+                include: { seller: { select: { email: true, name: true, phone: true } } },
+            }),
+        ]);
 
-    const product = await prisma.product.findUnique({ where: { id: groupBuy.productId }, select: { title: true } });
+        const discount = groupBuy.discount;
+        const title = product.title;
 
-    for (const member of members) {
-        const msg = `🎉 Group Buy unlocked for "${product.title}"! You get ${groupBuy.discount}% off. Login to NHCE Marketplace to claim it.`;
-        await sendEmail({ to: member.user.email, subject: 'Group Buy Unlocked!', text: msg });
+        const memberMsg = `🎉 Group Buy unlocked for "${title}"! You get ${discount}% off. Login to Parrot to claim it.`;
+        const sellerMsg = `👥 Group Buy for "${title}" has hit its target (${groupBuy.threshold} members). The ${discount}% discount is now active!`;
+
+        // Notify all members in parallel (fire-and-forget)
+        await Promise.allSettled([
+            // Notify seller
+            sendEmail({ to: product.seller.email, subject: `Group Buy Target Reached — ${title}`, text: sellerMsg }),
+            sendSms({ to: product.seller.phone, message: sellerMsg }),
+
+            // Notify each member
+            ...members.map((m) => Promise.allSettled([
+                sendEmail({ to: m.user.email, subject: `🎉 Group Buy Unlocked — ${title}`, text: memberMsg }),
+                sendSms({ to: m.user.phone, message: memberMsg }),
+            ])),
+        ]);
+    } catch (err) {
+        console.error('[Notify] notifyGroupBuyUnlocked error:', err.message);
     }
 };
 
-/**
- * Notify outbid user.
- */
+// ─── Outbid notification ──────────────────────────────────────────────────────
 const notifyOutbid = async ({ userId, auctionId, newBidAmount }) => {
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true } });
-    if (!user) return;
-    const msg = `You've been outbid! New leading bid: ₹${newBidAmount}. Quick, place a higher bid!`;
-    await sendEmail({ to: user.email, subject: 'You\'ve been outbid!', text: msg });
+    try {
+        const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true, phone: true } });
+        if (!user) return;
+        const msg = `You've been outbid! The new leading bid is ₹${newBidAmount.toLocaleString('en-IN')}. Bid again on Parrot!`;
+        await Promise.allSettled([
+            sendEmail({ to: user.email, subject: `⚡ You've been outbid!`, text: msg }),
+            sendSms({ to: user.phone, message: msg }),
+        ]);
+    } catch (err) {
+        console.error('[Notify] notifyOutbid error:', err.message);
+    }
 };
 
-/**
- * Notify auction winner.
- */
+// ─── Auction winner notification ──────────────────────────────────────────────
 const notifyAuctionWinner = async ({ userId, productTitle, finalAmount }) => {
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true } });
-    if (!user) return;
-    const msg = `Congratulations ${user.name}! You won the auction for "${productTitle}" at ₹${finalAmount}.`;
-    await sendEmail({ to: user.email, subject: '🏆 You won the auction!', text: msg });
+    try {
+        const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true, phone: true } });
+        if (!user) return;
+        const msg = `🏆 Congratulations ${user.name}! You won "${productTitle}" at ₹${finalAmount.toLocaleString('en-IN')} on Parrot.`;
+        await Promise.allSettled([
+            sendEmail({ to: user.email, subject: `🏆 You won the auction!`, text: msg }),
+            sendSms({ to: user.phone, message: msg }),
+        ]);
+    } catch (err) {
+        console.error('[Notify] notifyAuctionWinner error:', err.message);
+    }
 };
 
 module.exports = { notifyGroupBuyUnlocked, notifyOutbid, notifyAuctionWinner };

@@ -1,15 +1,41 @@
-// src/services/smsService.js
-const twilio = require('twilio');
+// backend/src/services/smsService.js
+// Phase 5 — Twilio SMS sender
 
-const client = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
+let twilioClient = null;
+
+const getTwilioClient = () => {
+    if (!twilioClient) {
+        const { TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN } = process.env;
+        if (!TWILIO_ACCOUNT_SID || !TWILIO_AUTH_TOKEN) {
+            console.warn('[SMS] Twilio credentials missing — SMS disabled');
+            return null;
+        }
+        const twilio = require('twilio');
+        twilioClient = twilio(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN);
+    }
+    return twilioClient;
+};
 
 /**
- * @param {string} to   E.164 phone number e.g. +919876543210
- * @param {string} body SMS body text
+ * Send an SMS via Twilio.
+ * @param {string} to      — E.164 format e.g. '+919876543210'
+ * @param {string} message — Body text
  */
-const sendSms = async ({ to, body }) => {
-    if (!to) return; // Skip if no phone on record
-    await client.messages.create({ from: process.env.TWILIO_PHONE_NUMBER, to, body });
+const sendSms = async ({ to, message }) => {
+    if (!to) return; // Phone numbers are optional in this app
+    const client = getTwilioClient();
+    if (!client) return;
+    try {
+        await client.messages.create({
+            body: message,
+            from: process.env.TWILIO_PHONE_NUMBER,
+            to,
+        });
+        console.log(`[SMS] Sent to ${to}`);
+    } catch (err) {
+        // Non-fatal — log and continue
+        console.error(`[SMS] Failed to send to ${to}:`, err.message);
+    }
 };
 
 module.exports = { sendSms };

@@ -75,20 +75,39 @@ const initAuctionSocket = (io) => {
 
                 const prevBidderId = auctionData.winnerId;
 
-                // Atomic update
+                // Atomic update — create bid + update currentBid together
                 await prisma.$transaction([
                     prisma.bid.create({ data: { auctionId, userId, amount } }),
                     prisma.auction.update({ where: { id: auctionId }, data: { currentBid: amount, winnerId: userId } }),
                 ]);
 
-                auction.to(auctionId).emit('bid_update', { auctionId, amount, bidder: userId });
+                // Fetch bidder details for the broadcast
+                const bidder = await prisma.user.findUnique({
+                    where: { id: userId },
+                    select: { name: true, email: true, dept: true },
+                });
+                // Name fallback: if OCR messed it up, use the email prefix
+                const displayName = (bidder?.name?.trim() && bidder.name.trim() !== 'null')
+                    ? bidder.name
+                    : (bidder?.email?.split('@')[0] ?? 'Bidder');
 
-                // Notify previous winner they've been outbid
+                auction.to(auctionId).emit('bid_update', {
+                    auctionId,
+                    amount,
+                    bidder: {
+                        id: userId,
+                        name: displayName,
+                        dept: bidder?.dept ?? '',
+                    },
+                });
+
+                // Notify previous leader they've been outbid (fire-and-forget)
                 if (prevBidderId && prevBidderId !== userId) {
                     notifyOutbid({ userId: prevBidderId, auctionId, newBidAmount: amount }).catch(console.error);
                 }
             } catch (err) {
-                socket.emit('bid_error', { message: 'Failed to place bid' });
+                console.error('[Auction] place_bid error:', err.message);
+                socket.emit('bid_error', { message: 'Failed to place bid. Please try again.' });
             }
         });
 

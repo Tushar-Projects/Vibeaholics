@@ -1,5 +1,5 @@
 // prisma/schema.prisma
-// Phase 1 — Final schema with all models
+// Phase 1+6 — Final schema with all models
 
 generator client {
   provider = "prisma-client-js"
@@ -17,20 +17,21 @@ model User {
   id          String   @id @default(uuid())
   name        String
   email       String   @unique
-  password    String   // bcrypt hashed
-  dept        String   // e.g. "CSE", "ECE"
-  phone       String?  // E.164 format for Twilio SMS
+  password    String
+  dept        String
+  phone       String?
   isVerified  Boolean  @default(false)
-  idImageUrl  String?  // Cloudinary URL of uploaded NHCE ID card
+  idImageUrl  String?
+  trustScore  Float    @default(0.0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  // Relations
-  products    Product[]
-  bids        Bid[]
-  reviews     Review[]
-  messages    Message[]
-  groupBuys   GroupBuyMember[]
+  products  Product[]
+  bids      Bid[]
+  reviews   Review[]
+  messages  Message[]
+  groupBuys GroupBuyMember[]
+  orders    Order[]
 
   @@index([email])
   @@index([dept])
@@ -44,9 +45,9 @@ model Product {
   title       String
   description String
   price       Float
-  images      String[] // Array of Cloudinary URLs
-  dept        String   // Department silo tag
-  condition   String   @default("Good") // "New" | "Good" | "Fair"
+  images      String[]
+  dept        String
+  condition   String   @default("Good")
   isSold      Boolean  @default(false)
   viewCount   Int      @default(0)
   trendScore  Float    @default(0.0)
@@ -55,15 +56,32 @@ model Product {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  // Relations
-  auction     Auction?
-  reviews     Review[]
-  messages    Message[]
-  groupBuy    GroupBuy?
+  auction  Auction?
+  reviews  Review[]
+  messages Message[]
+  groupBuy GroupBuy?
+  orders   Order[]
 
   @@index([dept])
   @@index([trendScore(sort: Desc)])
   @@index([sellerId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ORDER
+// ─────────────────────────────────────────────────────────────────────────────
+model Order {
+  id        String   @id @default(uuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  buyerId   String
+  buyer     User     @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  amount    Float
+  status    String   @default("COMPLETED")
+  createdAt DateTime @default(now())
+
+  @@index([buyerId])
+  @@index([productId])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -75,12 +93,12 @@ model Auction {
   product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   startPrice Float
   currentBid Float    @default(0)
-  winnerId   String?  // userId of highest bidder when closed
+  winnerId   String?
   endsAt     DateTime
   isActive   Boolean  @default(true)
   createdAt  DateTime @default(now())
 
-  bids       Bid[]
+  bids Bid[]
 
   @@index([isActive])
   @@index([endsAt])
@@ -106,15 +124,15 @@ model Bid {
 // GROUP BUY
 // ─────────────────────────────────────────────────────────────────────────────
 model GroupBuy {
-  id         String           @id @default(uuid())
-  productId  String           @unique
-  product    Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
-  threshold  Int              // Min members to unlock
-  discount   Float            // Discount % once unlocked (e.g. 15.0 = 15%)
-  isUnlocked Boolean          @default(false)
-  createdAt  DateTime         @default(now())
+  id         String         @id @default(uuid())
+  productId  String         @unique
+  product    Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  threshold  Int
+  discount   Float
+  isUnlocked Boolean        @default(false)
+  createdAt  DateTime       @default(now())
 
-  members    GroupBuyMember[]
+  members GroupBuyMember[]
 
   @@index([isUnlocked])
 }
@@ -127,12 +145,12 @@ model GroupBuyMember {
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   joinedAt   DateTime @default(now())
 
-  @@unique([groupBuyId, userId]) // Prevent duplicate joins at DB level
+  @@unique([groupBuyId, userId])
   @@index([groupBuyId])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// REVIEW (Verified users only)
+// REVIEW
 // ─────────────────────────────────────────────────────────────────────────────
 model Review {
   id        String   @id @default(uuid())
@@ -140,16 +158,16 @@ model Review {
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  rating    Int      // 1-5
+  rating    Int
   comment   String
   createdAt DateTime @default(now())
 
-  @@unique([productId, userId]) // One review per user per product
+  @@unique([productId, userId])
   @@index([productId])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MESSAGE (Product-room Chat)
+// MESSAGE
 // ─────────────────────────────────────────────────────────────────────────────
 model Message {
   id        String   @id @default(uuid())

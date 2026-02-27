@@ -12,10 +12,12 @@ import DepartmentFeed from './pages/DepartmentFeed';
 import ProductDetail from './pages/ProductDetail';
 import LiveAuctions from './pages/LiveAuctions';
 import AuctionDetail from './pages/AuctionDetail';
+import SellItem from './pages/SellItem';
+import Checkout from './pages/Checkout';
 
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
-  if (loading) return <p>Loading...</p>;
+  if (loading) return <p style={{ padding: 40, textAlign: 'center' }}>Loading…</p>;
   return user ? children : <Navigate to="/login" replace />;
 };
 
@@ -32,6 +34,8 @@ const AppRoutes = () => (
         <Route path="/products/:id" element={<ProductDetail />} />
         <Route path="/auctions" element={<LiveAuctions />} />
         <Route path="/auctions/:id" element={<ProtectedRoute><AuctionDetail /></ProtectedRoute>} />
+        <Route path="/sell" element={<ProtectedRoute><SellItem /></ProtectedRoute>} />
+        <Route path="/checkout/:id" element={<ProtectedRoute><Checkout /></ProtectedRoute>} />
       </Routes>
     </main>
   </>
